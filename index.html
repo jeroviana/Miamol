@@ -3,452 +3,260 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="mobile-web-app-capable" content="yes">
-    <meta name="theme-color" content="#1b4332">
-    <title>Javi & Sol: Corazones en Fuga 💕</title>
+    <title>Laberinto del Amor 💕</title>
     <style>
-        * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-        html, body { width:100%; height:100%; overflow:hidden; background:#0a1f1a; font-family:'Segoe UI',sans-serif; touch-action:none; }
-        #game-container { width:100%; height:100%; position:fixed; top:0; left:0; }
-        #game-container canvas { display:block; width:100% !important; height:100% !important; }
-        .hud { position:fixed; top:calc(env(safe-area-inset-top) + 12px); right:16px; background:rgba(0,0,0,0.6); backdrop-filter:blur(6px); padding:8px 16px; border-radius:30px; color:white; font-size:16px; font-weight:bold; pointer-events:none; z-index:20; font-family:monospace; border:1px solid rgba(255,255,255,0.15); }
-        .controls-hint { position:fixed; bottom:calc(env(safe-area-inset-bottom) + 16px); left:50%; transform:translateX(-50%); background:rgba(0,0,0,0.5); backdrop-filter:blur(6px); padding:6px 16px; border-radius:30px; color:rgba(255,255,255,0.8); font-size:12px; pointer-events:none; z-index:20; white-space:nowrap; border:1px solid rgba(255,255,255,0.1); }
+        * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none; }
+        html, body { width:100%; height:100%; overflow:hidden; background:#1b4332; font-family:'Segoe UI',sans-serif; touch-action:none; }
+        #game-container { width:100%; height:100%; position:fixed; top:0; left:0; display:flex; justify-content:center; align-items:center; }
+        canvas { display:block; max-width:100%; max-height:100%; }
     </style>
     <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
 </head>
 <body>
 <div id="game-container"></div>
-<div class="hud" id="hud">❤️ 0 &nbsp;|&nbsp; 💥 0/3</div>
-<div class="controls-hint">👆 Desliza: ← → carril | ↑ saltar | ↓ agacharte</div>
 
 <script>
     // ========== SPRITES REALES ==========
-    const JAVI_URLS = {
-        frente: "https://i.postimg.cc/N0jPRHPZ/JAVIF.png",
-        frente_camina: "https://i.postimg.cc/Zq5D6dDg/JAVIFC-(2).png",
-        derecha: "https://i.postimg.cc/Zq5D6dDV/JAVID.png",
-        derecha_camina: "https://i.postimg.cc/jjSky7kv/JAVIDC-Photoroom.png",
-        izquierda: "https://i.postimg.cc/XvYD9CDT/JAVII.png",
-        izquierda_camina: "https://i.postimg.cc/Bvnw2KVW/JAVIIC-Photoroom.png",
-        atras: "https://i.postimg.cc/Bvnw2Kwm/JAVIA.png",
-        atras_camina: "https://i.postimg.cc/2SwKqwTM/JAVIAC-Photoroom.png"
-    };
-    const SOL_URLS = {
-        frente: "https://i.postimg.cc/9007pWjZ/Sol-F.png",
-        frente_camina: "https://i.postimg.cc/d1dX0Kf8/SOLFC.png",
-        derecha: "https://i.postimg.cc/9007pWjZ/Sol-F.png",
-        derecha_camina: "https://i.postimg.cc/pT87dtSy/Sol-DC.png",
-        izquierda: "https://i.postimg.cc/fLXFbhPX/Sol-I.png",
-        izquierda_camina: "https://i.postimg.cc/gJR50P78/Sol-IC.png",
-        atras: "https://i.postimg.cc/mDMqrGnt/Sol-A.png",
-        atras_camina: "https://i.postimg.cc/0Qm3Nq46/Sol-AC.png"
-    };
+    const JAVI_FRENTE = "https://i.postimg.cc/N0jPRHPZ/JAVIF.png";
+    const SOL_FRENTE = "https://i.postimg.cc/9007pWjZ/Sol-F.png";
 
-    const TARGET_SIZE = 64; // tamaño cuadrado de sprites en móvil
-    const SCROLL_SPEED = 320; // velocidad de caída de obstáculos
-    const LANES_COUNT = 3;
-    const SPAWN_INTERVAL = 850; // ms entre spawns
+    // Configuración del laberinto (1 = pared, 0 = camino, 2 = inicio Javi, 3 = meta Sol)
+    // Hice un laberinto simple pero con caminito para que sea fácil de ganar
+    const MAP = [
+        [1,1,1,1,1,1,1,1,1,1,1,1,1],
+        [1,2,0,1,0,0,0,1,0,0,0,0,1],
+        [1,0,1,1,0,1,0,1,0,1,1,0,1],
+        [1,0,0,0,0,1,0,0,0,1,0,0,1],
+        [1,1,1,0,1,1,1,1,0,1,0,1,1],
+        [1,0,0,0,0,0,0,1,0,0,0,0,1],
+        [1,0,1,1,1,1,0,1,1,1,1,0,1],
+        [1,0,1,0,0,0,0,0,0,0,1,0,1],
+        [1,0,0,0,1,1,1,1,1,0,0,0,1],
+        [1,1,1,1,1,1,1,1,1,1,1,3,1],
+        [1,1,1,1,1,1,1,1,1,1,1,1,1]
+    ];
 
-    class SubwayScene extends Phaser.Scene {
+    const TILE_SIZE = 30; // Tamaño de cada cuadradito del laberinto
+    const COLS = MAP[0].length;
+    const ROWS = MAP.length;
+
+    // Tamaño total del laberinto en píxeles
+    const MAZE_WIDTH = COLS * TILE_SIZE;
+    const MAZE_HEIGHT = ROWS * TILE_SIZE;
+
+    // Tamaño de la pantalla del juego (ajustado para celular vertical)
+    const GAME_WIDTH = 400;
+    const GAME_HEIGHT = 750;
+
+    class MazeScene extends Phaser.Scene {
         constructor() {
-            super({ key: 'SubwayScene' });
+            super({ key: 'MazeScene' });
             this.javi = null;
             this.sol = null;
-            this.obstacles = null;
-            this.hearts = null;
-            this.currentLane = 1;
-            this.jumping = false;
-            this.sliding = false;
-            this.heartCount = 0;
-            this.hitCount = 0;
-            this.gameOver = false;
-            this.canBeso = false;
-            this.kissButton = null;
-            this.buttonText = null;
-            this.hudText = null;
-            this.laneX = []; // posiciones X de los carriles calculadas según pantalla
-            this.touchStartX = 0;
-            this.touchStartY = 0;
-            this.touchMoved = false;
-            this.spawnTimer = null;
+            this.javiPos = { col: 1, row: 1 }; // Posición inicial en la matriz
+            this.solPos = { col: 11, row: 9 }; // Posición final
+            this.walls = null;
+            this.moving = false;
+            this.won = false;
         }
 
         preload() {
-            for (let key in JAVI_URLS) this.load.image(`javi_${key}`, JAVI_URLS[key]);
-            for (let key in SOL_URLS) this.load.image(`sol_${key}`, SOL_URLS[key]);
+            // Cargamos solo las 2 imágenes que necesitamos
+            this.load.image('javi', JAVI_FRENTE);
+            this.load.image('sol', SOL_FRENTE);
         }
 
         create() {
-            const W = this.scale.width;
-            const H = this.scale.height;
+            // 1. Fondo general
+            this.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x1b4332).setOrigin(0);
 
-            // Calcular posiciones de carriles según ancho de pantalla
-            const laneGap = W / (LANES_COUNT + 1);
-            this.laneX = [laneGap, W/2, W - laneGap];
+            // 2. Dibujar el laberinto
+            this.walls = this.physics.add.staticGroup();
+            
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    const x = c * TILE_SIZE + TILE_SIZE / 2;
+                    const y = r * TILE_SIZE + TILE_SIZE / 2 + 50; // +50 para dejar espacio arriba
 
-            // Fondo de carretera
-            this.add.rectangle(0, 0, W, H, 0x2b5a3a).setOrigin(0).setDepth(-3);
-            // Líneas de carril
-            for (let i = 1; i < LANES_COUNT; i++) {
-                const x = (W / LANES_COUNT) * i;
-                for (let y = -40; y < H + 40; y += 70) {
-                    this.add.rectangle(x, y, 4, 30, 0xffdd88).setOrigin(0.5).setDepth(-2).setAlpha(0.25);
-                }
-            }
-            // Detalles de hierba a los costados
-            this.add.rectangle(0, 0, 30, H, 0x1b4332).setOrigin(0).setDepth(-1);
-            this.add.rectangle(W-30, 0, 30, H, 0x1b4332).setOrigin(0).setDepth(-1);
-
-            // Javi en carril central, Sol detrás
-            this.javi = this.add.sprite(this.laneX[1], H * 0.78, 'javi_frente');
-            this.javi.setDisplaySize(TARGET_SIZE, TARGET_SIZE).setDepth(10);
-
-            this.sol = this.add.sprite(this.laneX[1], H * 0.88, 'sol_frente');
-            this.sol.setDisplaySize(TARGET_SIZE, TARGET_SIZE).setDepth(9);
-
-            // Animaciones de correr
-            this.anims.create({
-                key: 'javi_run',
-                frames: [{ key: 'javi_frente', duration: 110 }, { key: 'javi_frente_camina', duration: 110 }],
-                repeat: -1
-            });
-            this.anims.create({
-                key: 'sol_run',
-                frames: [{ key: 'sol_frente', duration: 110 }, { key: 'sol_frente_camina', duration: 110 }],
-                repeat: -1
-            });
-            this.javi.play('javi_run');
-            this.sol.play('sol_run');
-
-            // Grupos
-            this.obstacles = this.physics.add.group();
-            this.hearts = this.physics.add.group();
-
-            // HUD
-            this.hudText = document.getElementById('hud');
-
-            // Botón del beso (oculto)
-            this.createKissButton(W);
-
-            // Controles táctiles
-            this.setupTouchControls();
-
-            // Timer de spawn
-            this.spawnTimer = this.time.addEvent({
-                delay: SPAWN_INTERVAL,
-                callback: this.spawnObject,
-                callbackScope: this,
-                loop: true
-            });
-
-            // Ajustar cámara
-            this.cameras.main.setBackgroundColor('#2b5a3a');
-        }
-
-        createKissButton(W) {
-            const graphics = this.add.graphics();
-            graphics.fillStyle(0xff4d6d, 1);
-            graphics.fillRoundedRect(0, 0, 160, 60, 24);
-            graphics.generateTexture('kissBtn', 160, 60);
-            graphics.clear();
-
-            this.kissButton = this.add.image(W/2, this.scale.height * 0.45, 'kissBtn')
-                .setDepth(200).setInteractive({ useHandCursor: true }).setVisible(false);
-            this.buttonText = this.add.text(W/2, this.scale.height * 0.45, '💋 BESO', {
-                fontFamily: 'Arial', fontSize: '24px', fontWeight: 'bold',
-                color: '#ffffff', stroke: '#9d0208', strokeThickness: 2
-            }).setOrigin(0.5).setDepth(201).setVisible(false);
-
-            this.kissButton.on('pointerdown', (e) => {
-                e.stopPropagation();
-                this.triggerKiss();
-            });
-        }
-
-        setupTouchControls() {
-            // Deslizar para mover
-            this.input.on('pointerdown', (pointer) => {
-                this.touchStartX = pointer.x;
-                this.touchStartY = pointer.y;
-                this.touchMoved = false;
-            });
-
-            this.input.on('pointerup', (pointer) => {
-                if (this.touchMoved || this.gameOver) return;
-                const dx = pointer.x - this.touchStartX;
-                const dy = pointer.y - this.touchStartY;
-                const absDx = Math.abs(dx);
-                const absDy = Math.abs(dy);
-                const threshold = 30;
-
-                if (absDx < threshold && absDy < threshold) {
-                    // Toque sin deslizar: si hay game over, reiniciar
-                    if (this.gameOver) this.restartGame();
-                    return;
-                }
-
-                if (absDx > absDy) {
-                    // Horizontal: cambio de carril
-                    if (dx > 0 && this.currentLane < 2) {
-                        this.currentLane++;
-                        this.moveToLane();
-                    } else if (dx < 0 && this.currentLane > 0) {
-                        this.currentLane--;
-                        this.moveToLane();
-                    }
-                } else {
-                    // Vertical: saltar o agacharse
-                    if (dy < 0 && !this.jumping && !this.sliding) {
-                        this.jump();
-                    } else if (dy > 0 && !this.jumping && !this.sliding) {
-                        this.slide();
+                    if (MAP[r][c] === 1) {
+                        // Pared (color marrón oscuro/gris)
+                        const wall = this.add.rectangle(x, y, TILE_SIZE, TILE_SIZE, 0x5d2e0c);
+                        wall.setStrokeStyle(1, 0x3a1a08);
+                        this.walls.add(wall);
+                    } else if (MAP[r][c] === 0) {
+                        // Camino (color verde claro)
+                        this.add.rectangle(x, y, TILE_SIZE, TILE_SIZE, 0x2d6a4f);
                     }
                 }
-                this.touchMoved = true;
-            });
-
-            // También soporte teclado para pruebas en desktop
-            this.cursors = this.input.keyboard.createCursorKeys();
-            this.input.keyboard.on('keydown-LEFT', () => {
-                if (this.currentLane > 0) { this.currentLane--; this.moveToLane(); }
-            });
-            this.input.keyboard.on('keydown-RIGHT', () => {
-                if (this.currentLane < 2) { this.currentLane++; this.moveToLane(); }
-            });
-            this.input.keyboard.on('keydown-UP', () => { if (!this.jumping && !this.sliding) this.jump(); });
-            this.input.keyboard.on('keydown-DOWN', () => { if (!this.jumping && !this.sliding) this.slide(); });
-            this.input.keyboard.on('keydown-SPACE', () => { if (this.gameOver) this.restartGame(); });
-        }
-
-        spawnObject() {
-            if (this.gameOver) return;
-            const laneIndex = Phaser.Math.Between(0, 2);
-            const x = this.laneX[laneIndex];
-            const isHeart = Math.random() < 0.6;
-
-            if (isHeart) {
-                const heart = this.add.text(x, -40, '❤️', { fontSize: '36px' }).setOrigin(0.5).setDepth(5);
-                this.physics.world.enable(heart);
-                heart.body.setVelocityY(SCROLL_SPEED);
-                heart.body.setSize(40, 40);
-                this.hearts.add(heart);
-            } else {
-                const obstacle = this.add.rectangle(x, -40, 48, 48, 0x8b4513)
-                    .setStrokeStyle(3, 0x5d2e0c).setOrigin(0.5).setDepth(5);
-                this.physics.world.enable(obstacle);
-                obstacle.body.setVelocityY(SCROLL_SPEED);
-                obstacle.body.setSize(48, 48);
-                this.obstacles.add(obstacle);
             }
-        }
 
-        moveToLane() {
-            const targetX = this.laneX[this.currentLane];
-            this.tweens.add({
-                targets: this.javi,
-                x: targetX,
-                duration: 150,
-                ease: 'Power2'
-            });
+            // 3. Crear a Javi (forzando tamaño fijo para que no parpadee)
+            const startX = this.javiPos.col * TILE_SIZE + TILE_SIZE / 2;
+            const startY = this.javiPos.row * TILE_SIZE + TILE_SIZE / 2 + 50;
+            this.javi = this.add.sprite(startX, startY, 'javi');
+            this.javi.setDisplaySize(26, 26); // Un poco más chico que el cuadro para que se vea bien
+            this.javi.setDepth(10);
+
+            // 4. Crear a Sol (forzando tamaño)
+            const endX = this.solPos.col * TILE_SIZE + TILE_SIZE / 2;
+            const endY = this.solPos.row * TILE_SIZE + TILE_SIZE / 2 + 50;
+            this.sol = this.add.sprite(endX, endY, 'sol');
+            this.sol.setDisplaySize(26, 26);
+            this.sol.setDepth(10);
+
+            // Animación sutil de Sol (latido)
             this.tweens.add({
                 targets: this.sol,
-                x: targetX,
-                duration: 200,
-                ease: 'Power2'
-            });
-        }
-
-        jump() {
-            this.jumping = true;
-            this.javi.anims.pause();
-            this.javi.setTexture('javi_atras');
-            this.javi.setDisplaySize(TARGET_SIZE, TARGET_SIZE);
-
-            this.tweens.add({
-                targets: this.javi,
-                y: this.javi.y - 130,
-                duration: 280,
-                ease: 'Power2',
+                scaleX: 1.1,
+                scaleY: 1.1,
+                duration: 500,
                 yoyo: true,
-                onComplete: () => {
-                    this.jumping = false;
-                    this.javi.setTexture('javi_frente');
-                    this.javi.setDisplaySize(TARGET_SIZE, TARGET_SIZE);
-                    this.javi.play('javi_run');
-                }
+                repeat: -1,
+                ease: 'Sine.easeInOut'
             });
+
+            // Texto superior
+            this.add.text(GAME_WIDTH/2, 25, 'Ayudá a Javi a llegar con Sol', {
+                fontSize: '16px', color: '#ffffff', fontWeight: 'bold'
+            }).setOrigin(0.5);
+
+            // 5. Controles táctiles (Flechas gigantes)
+            this.createControls();
+
+            // 6. Soporte para teclado (por si acaso)
+            this.input.keyboard.on('keydown-UP', () => this.moveJavi(0, -1));
+            this.input.keyboard.on('keydown-DOWN', () => this.moveJavi(0, 1));
+            this.input.keyboard.on('keydown-LEFT', () => this.moveJavi(-1, 0));
+            this.input.keyboard.on('keydown-RIGHT', () => this.moveJavi(1, 0));
         }
 
-        slide() {
-            this.sliding = true;
-            this.javi.anims.pause();
-            this.javi.setTexture('javi_frente');
-            this.javi.setDisplaySize(TARGET_SIZE, TARGET_SIZE * 0.6);
-            const originalY = this.javi.y;
-
-            this.time.delayedCall(450, () => {
-                this.sliding = false;
-                this.javi.setDisplaySize(TARGET_SIZE, TARGET_SIZE);
-                this.javi.y = originalY;
-                this.javi.play('javi_run');
-            });
-        }
-
-        triggerKiss() {
-            if (!this.canBeso || this.gameOver) return;
-            this.canBeso = false;
-            this.kissButton.setVisible(false);
-            this.buttonText.setVisible(false);
-
-            // Detener todo
-            this.javi.anims.pause();
-            this.sol.anims.pause();
-            this.spawnTimer.paused = true;
-            this.obstacles.getChildren().forEach(o => o.body.setVelocityY(0));
-            this.hearts.getChildren().forEach(h => h.body.setVelocityY(0));
-
-            // Efecto corazones
-            this.createHeartExplosion(this.javi.x, this.javi.y - 40);
-
-            // Mensaje
-            const W = this.scale.width, H = this.scale.height;
-            this.add.text(W/2, H * 0.35, '💕 ¡Beso! 💕', {
-                fontSize: '44px', color: '#ff4d6d', stroke: '#fff', strokeThickness: 4,
-                fontFamily: 'Arial', fontWeight: 'bold'
-            }).setOrigin(0.5).setDepth(300);
-
-            this.time.delayedCall(1800, () => this.restartGame());
-        }
-
-        createHeartExplosion(x, y) {
-            for (let i = 0; i < 25; i++) {
-                const angle = Math.random() * Math.PI * 2;
-                const dist = 50 + Math.random() * 100;
-                const heart = this.add.text(x, y, ['❤️','💖','💗','💓'][Math.floor(Math.random()*4)], {
-                    fontSize: `${18 + Math.random() * 24}px`
-                }).setOrigin(0.5).setDepth(250);
-                this.tweens.add({
-                    targets: heart,
-                    x: x + Math.cos(angle) * dist,
-                    y: y + Math.sin(angle) * dist,
-                    alpha: 0, scale: 0.3, duration: 1000, ease: 'Power2',
-                    onComplete: () => heart.destroy()
+        createControls() {
+            // Contenedor en la parte inferior para las flechas
+            const btnY = GAME_HEIGHT - 90;
+            
+            // Función auxiliar para crear botones
+            const createBtn = (x, y, text, dx, dy) => {
+                const btn = this.add.text(x, y, text, {
+                    fontSize: '40px', color: '#ffffff', backgroundColor: '#ff4d6d',
+                    padding: { x: 15, y: 10 }, borderRadius: 15
+                }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+                
+                // Efecto al presionar
+                btn.on('pointerdown', () => {
+                    btn.setScale(0.9);
+                    this.moveJavi(dx, dy);
                 });
+                btn.on('pointerup', () => btn.setScale(1));
+                btn.on('pointerout', () => btn.setScale(1));
+            };
+
+            // Crear las 4 flechas (forma de cruz)
+            createBtn(GAME_WIDTH/2, btnY - 45, '⬆️', 0, -1);
+            createBtn(GAME_WIDTH/2, btnY + 45, '⬇️', 0, 1);
+            createBtn(GAME_WIDTH/2 - 55, btnY, '⬅️', -1, 0);
+            createBtn(GAME_WIDTH/2 + 55, btnY, '➡️', 1, 0);
+        }
+
+        moveJavi(dx, dy) {
+            if (this.moving || this.won) return;
+
+            const nextCol = this.javiPos.col + dx;
+            const nextRow = this.javiPos.row + dy;
+
+            // Verificar límites
+            if (nextRow >= 0 && nextRow < ROWS && nextCol >= 0 && nextCol < COLS) {
+                // Verificar si es pared
+                if (MAP[nextRow][nextCol] !== 1) {
+                    this.moving = true;
+                    this.javiPos.col = nextCol;
+                    this.javiPos.row = nextRow;
+
+                    const targetX = nextCol * TILE_SIZE + TILE_SIZE / 2;
+                    const targetY = nextRow * TILE_SIZE + TILE_SIZE / 2 + 50;
+
+                    // Animación suave de movimiento
+                    this.tweens.add({
+                        targets: this.javi,
+                        x: targetX,
+                        y: targetY,
+                        duration: 150,
+                        onComplete: () => {
+                            this.moving = false;
+                            this.checkWin();
+                        }
+                    });
+                }
             }
         }
 
-        updateHUD() {
-            this.hudText.innerHTML = `❤️ ${this.heartCount} &nbsp;|&nbsp; 💥 ${this.hitCount}/3`;
-        }
+        checkWin() {
+            if (this.javiPos.col === this.solPos.col && this.javiPos.row === this.solPos.row) {
+                this.won = true;
+                
+                // Ocultar controles
+                this.input.keyboard.removeAllListeners();
+                
+                // Efecto de corazones y texto "TE AMO"
+                const centerX = GAME_WIDTH / 2;
+                const centerY = GAME_HEIGHT / 2;
 
-        showKissButton() {
-            this.canBeso = true;
-            this.kissButton.setVisible(true);
-            this.buttonText.setVisible(true);
-            this.tweens.add({
-                targets: [this.kissButton, this.buttonText],
-                scale: { from: 0.3, to: 1 },
-                duration: 400,
-                ease: 'Back.out'
-            });
-        }
+                // Cartel
+                const winText = this.add.text(centerX, centerY, 'TE AMO', {
+                    fontSize: '64px',
+                    fontWeight: 'bold',
+                    color: '#ff4d6d',
+                    stroke: '#ffffff',
+                    strokeThickness: 6,
+                    fontFamily: 'Arial'
+                }).setOrigin(0.5).setDepth(100).setScale(0);
 
-        endGame() {
-            this.gameOver = true;
-            this.javi.anims.pause();
-            this.sol.anims.pause();
-            this.spawnTimer.destroy();
-            this.obstacles.getChildren().forEach(o => o.body && o.body.setVelocityY(0));
-            this.hearts.getChildren().forEach(h => h.body && h.body.setVelocityY(0));
+                // Animación del cartel
+                this.tweens.add({
+                    targets: winText,
+                    scale: 1,
+                    duration: 600,
+                    ease: 'Back.out'
+                });
 
-            const W = this.scale.width, H = this.scale.height;
-            this.add.text(W/2, H * 0.35, '💔 ¡Chocaste! 💔', {
-                fontSize: '40px', color: '#ff4d6d', stroke: '#fff', strokeThickness: 4,
-                fontFamily: 'Arial', fontWeight: 'bold'
-            }).setOrigin(0.5).setDepth(300);
-
-            this.add.text(W/2, H * 0.5, 'Tocá la pantalla para reiniciar', {
-                fontSize: '20px', color: '#fff', backgroundColor: '#000000aa',
-                padding: { x: 20, y: 10 }, borderRadius: 20
-            }).setOrigin(0.5).setDepth(300);
-        }
-
-        restartGame() {
-            this.scene.restart();
-            this.heartCount = 0;
-            this.hitCount = 0;
-            this.currentLane = 1;
-            this.gameOver = false;
-            this.canBeso = false;
-            this.jumping = false;
-            this.sliding = false;
-            this.updateHUD();
-        }
-
-        update() {
-            if (this.gameOver) return;
-
-            const H = this.scale.height;
-
-            // Mantener a Sol cerca de Javi (offset lateral y vertical)
-            const targetSolX = this.javi.x;
-            const targetSolY = this.javi.y + 50;
-            this.sol.x += (targetSolX - this.sol.x) * 0.15;
-            this.sol.y += (targetSolY - this.sol.y) * 0.15;
-
-            // Colisiones con corazones
-            this.hearts.getChildren().forEach(heart => {
-                if (heart.active && Phaser.Math.Distance.Between(this.javi.x, this.javi.y, heart.x, heart.y) < 45) {
-                    heart.destroy();
-                    this.heartCount++;
-                    this.updateHUD();
-                    if (this.heartCount >= 10 && !this.canBeso) this.showKissButton();
+                // Explosión de corazones
+                for (let i = 0; i < 30; i++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const dist = 50 + Math.random() * 150;
+                    const heart = this.add.text(centerX, centerY, ['❤️', '💖', '💗'][Math.floor(Math.random()*3)], {
+                        fontSize: `${20 + Math.random() * 30}px`
+                    }).setOrigin(0.5).setDepth(99);
+                    
+                    this.tweens.add({
+                        targets: heart,
+                        x: centerX + Math.cos(angle) * dist,
+                        y: centerY + Math.sin(angle) * dist,
+                        alpha: 0, scale: 0.2, duration: 1500,
+                        onComplete: () => heart.destroy()
+                    });
                 }
-            });
-
-            // Colisiones con obstáculos
-            this.obstacles.getChildren().forEach(obs => {
-                if (obs.active && Phaser.Math.Distance.Between(this.javi.x, this.javi.y, obs.x, obs.y) < 50) {
-                    obs.destroy();
-                    this.hitCount++;
-                    this.updateHUD();
-                    this.cameras.main.shake(150, 0.01);
-                    if (this.hitCount >= 3) this.endGame();
-                }
-            });
-
-            // Eliminar objetos fuera de pantalla (por debajo)
-            this.hearts.getChildren().forEach(h => { if (h.y > H + 60) h.destroy(); });
-            this.obstacles.getChildren().forEach(o => { if (o.y > H + 60) o.destroy(); });
+            }
         }
     }
 
-    // Configuración adaptativa para móvil vertical
+    // Configuración del juego adaptada a celular vertical
     const config = {
         type: Phaser.AUTO,
         parent: 'game-container',
-        width: window.innerWidth,
-        height: window.innerHeight,
-        backgroundColor: '#2b5a3a',
-        physics: { default: 'arcade', arcade: { gravity: { y: 0 }, debug: false } },
-        scene: SubwayScene,
+        width: GAME_WIDTH,
+        height: GAME_HEIGHT,
+        backgroundColor: '#1b4332',
+        physics: {
+            default: 'arcade',
+            arcade: { gravity: { y: 0 }, debug: false }
+        },
+        scene: MazeScene,
         scale: {
-            mode: Phaser.Scale.RESIZE,
-            autoCenter: Phaser.Scale.CENTER_BOTH,
-            width: window.innerWidth,
-            height: window.innerHeight
+            mode: Phaser.Scale.FIT, // FIT asegura que se vea completo en cualquier pantalla
+            autoCenter: Phaser.Scale.CENTER_BOTH
         }
     };
 
     window.game = new Phaser.Game(config);
-
-    // Reajustar al rotar o cambiar tamaño
-    window.addEventListener('resize', () => {
-        if (window.game) {
-            window.game.scale.resize(window.innerWidth, window.innerHeight);
-        }
-    });
 </script>
 </body>
 </html>
