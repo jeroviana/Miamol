@@ -3,20 +3,19 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="mobile-web-app-capable" content="yes">
     <title>Laberinto del Amor 💕</title>
     <style>
         * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none; }
         html, body { width:100%; height:100%; overflow:hidden; background:#000; font-family:'Segoe UI',sans-serif; touch-action:none; }
-        #game-container { width:100%; height:100%; position:fixed; top:0; left:0; display:flex; justify-content:center; align-items:center; }
-        canvas { display:block; max-width:100%; max-height:100%; }
+        #game-container { width:100%; height:100%; position:fixed; top:0; left:0; }
+        canvas { display:block; width:100% !important; height:100% !important; }
         
         .controls-container {
             position: absolute;
-            bottom: 20px;
+            bottom: 0;
+            left: 0;
             width: 100%;
-            height: 240px;
+            height: 220px;
             pointer-events: none;
             display: flex;
             justify-content: center;
@@ -24,30 +23,36 @@
         }
         .dpad {
             position: relative;
-            width: 240px;
-            height: 240px;
+            width: 100%;
+            max-width: 400px;
+            height: 100%;
             pointer-events: auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 20px;
         }
         .btn {
-            position: absolute;
-            width: 75px; /* Más grandes */
-            height: 75px;
+            width: 80px;
+            height: 80px;
             background: rgba(255, 77, 109, 0.85);
-            border-radius: 20px;
+            border-radius: 50%;
             display: flex;
             justify-content: center;
             align-items: center;
-            font-size: 38px;
+            font-size: 40px;
             color: white;
-            box-shadow: 0 6px 10px rgba(0,0,0,0.4);
-            border: 2px solid rgba(255,255,255,0.3);
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+            border: 3px solid rgba(255,255,255,0.4);
             transition: transform 0.1s, background 0.1s;
         }
-        .btn:active { transform: scale(0.9); background: rgba(255, 77, 109, 1); }
-        .btn-up { top: 0; left: 82.5px; }
-        .btn-down { bottom: 0; left: 82.5px; }
-        .btn-left { top: 82.5px; left: 0; }
-        .btn-right { top: 82.5px; right: 0; }
+        .btn:active { transform: scale(0.85); background: rgba(255, 77, 109, 1); }
+        
+        /* Posicionamiento de las flechas en cruz */
+        .btn-up { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); }
+        .btn-down { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); }
+        .btn-left { position: absolute; left: 20px; top: 50%; transform: translateY(-50%); }
+        .btn-right { position: absolute; right: 20px; top: 50%; transform: translateY(-50%); }
     </style>
     <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
 </head>
@@ -110,6 +115,8 @@
             this.moving = false;
             this.won = false;
             this.lastDir = 'frente';
+            this.walkFrameToggle = false; // Para la animación manual
+            this.walkTimer = null;
         }
 
         preload() {
@@ -118,10 +125,21 @@
         }
 
         create() {
-            // Fondo
-            this.add.rectangle(0, 0, COLS * TILE_SIZE, ROWS * TILE_SIZE, 0x1b4332).setOrigin(0);
+            // 1. Escalar imágenes para que no se deformen
+            const allImages = [...Object.keys(JAVI_URLS), ...Object.keys(SOL_URLS)];
+            allImages.forEach(key => {
+                const texKey = key.includes('frente') || key.includes('atras') || key.includes('izquierda') || key.includes('derecha') ? `javi_${key}` : `sol_${key}`;
+                if (this.textures.exists(texKey)) {
+                    const texture = this.textures.get(texKey);
+                    const source = texture.getSourceImage();
+                    const maxDim = Math.max(source.width, source.height);
+                    const scale = 36 / maxDim;
+                    texture.setSize(source.width * scale, source.height * scale);
+                }
+            });
 
-            // Laberinto
+            // 2. Fondo y Laberinto
+            this.add.rectangle(0, 0, COLS * TILE_SIZE, ROWS * TILE_SIZE, 0x1b4332).setOrigin(0);
             for (let r = 0; r < ROWS; r++) {
                 for (let c = 0; c < COLS; c++) {
                     const x = c * TILE_SIZE + TILE_SIZE / 2;
@@ -134,36 +152,31 @@
                 }
             }
 
-            // Javi
+            // 3. Javi y Sol
             const startX = startPos.col * TILE_SIZE + TILE_SIZE / 2;
             const startY = startPos.row * TILE_SIZE + TILE_SIZE / 2;
-            this.javi = this.add.sprite(startX, startY, 'javi_frente');
-            this.javi.setDisplaySize(36, 36); 
-            this.javi.setDepth(10);
+            this.javi = this.add.sprite(startX, startY, 'javi_frente').setDepth(10);
 
-            // Sol
             const endX = endPos.col * TILE_SIZE + TILE_SIZE / 2;
             const endY = endPos.row * TILE_SIZE + TILE_SIZE / 2;
-            this.sol = this.add.sprite(endX, endY, 'sol_frente');
-            this.sol.setDisplaySize(36, 36);
-            this.sol.setDepth(10);
+            this.sol = this.add.sprite(endX, endY, 'sol_frente').setDepth(10);
 
-            // Cámara
+            // 4. Cámara con Zoom (un poco más abierto)
             this.cameras.main.setBounds(0, 0, COLS * TILE_SIZE, ROWS * TILE_SIZE);
             this.cameras.main.startFollow(this.javi, true, 0.15, 0.15);
-            this.cameras.main.setZoom(2.5);
+            this.cameras.main.setZoom(1.8);
 
-            // Animaciones corregidas
-            // En lugar de escalar el frame, solo cambiamos la textura de forma nativa.
-            ['frente', 'atras', 'izquierda', 'derecha'].forEach(dir => {
-                this.anims.create({
-                    key: `javi_camina_${dir}`,
-                    frames: [
-                        { key: `javi_${dir}`, duration: 150 },
-                        { key: `javi_${dir}_camina`, duration: 150 }
-                    ],
-                    repeat: -1
-                });
+            // 5. Temporizador manual para la animación de caminata
+            this.walkTimer = this.time.addEvent({
+                delay: 150, // Cambia cada 150ms
+                callback: () => {
+                    if (this.moving) {
+                        this.walkFrameToggle = !this.walkFrameToggle;
+                        const frameKey = this.walkFrameToggle ? `javi_${this.lastDir}_camina` : `javi_${this.lastDir}`;
+                        this.javi.setTexture(frameKey);
+                    }
+                },
+                loop: true
             });
 
             this.setupControls();
@@ -172,6 +185,7 @@
         setupControls() {
             const handleTouch = (e, dir) => {
                 e.preventDefault();
+                e.stopPropagation(); // Evita que Phaser lo interprete como un toque en el juego
                 this.triggerMove(dir);
             };
 
@@ -181,6 +195,7 @@
                 btn.addEventListener('mousedown', (e) => handleTouch(e, dir));
             });
 
+            // Teclado por si acaso
             this.input.keyboard.on('keydown-UP', () => this.triggerMove('up'));
             this.input.keyboard.on('keydown-DOWN', () => this.triggerMove('down'));
             this.input.keyboard.on('keydown-LEFT', () => this.triggerMove('left'));
@@ -207,26 +222,23 @@
                 this.javiPos.col = nextCol;
                 this.javiPos.row = nextRow;
 
-                // Iniciar animación de caminata
-                this.javi.play(`javi_camina_${animKey}`);
-
                 const targetX = nextCol * TILE_SIZE + TILE_SIZE / 2;
                 const targetY = nextRow * TILE_SIZE + TILE_SIZE / 2;
 
+                // Mover el sprite
                 this.tweens.add({
                     targets: this.javi,
                     x: targetX,
                     y: targetY,
-                    duration: 300, // Un poco más lento para que se note la caminata
+                    duration: 250,
                     onComplete: () => {
                         this.moving = false;
-                        this.javi.stop(); // Detener la animación
-                        this.javi.setTexture(`javi_${this.lastDir}`); // Dejar la imagen quieta
+                        this.javi.setTexture(`javi_${this.lastDir}`); // Se queda estático
                         this.checkWin();
                     }
                 });
             } else {
-                // Si choca, solo cambia la textura para mirar hacia ahí
+                // Si hay pared, solo gira la cabeza
                 this.javi.setTexture(`javi_${animKey}`);
             }
         }
@@ -235,6 +247,7 @@
             if (this.javiPos.col === endPos.col && this.javiPos.row === endPos.row) {
                 this.won = true;
                 document.getElementById('controls').style.display = 'none';
+                this.walkTimer.destroy(); // Detener temporizador
 
                 this.javi.setTexture('javi_derecha');
                 this.sol.setTexture('sol_izquierda');
@@ -283,7 +296,6 @@
         width: GAME_WIDTH,
         height: GAME_HEIGHT,
         backgroundColor: '#000000',
-        physics: { default: 'arcade', arcade: { gravity: { y: 0 }, debug: false } },
         scene: MazeScene,
         scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH }
     };
